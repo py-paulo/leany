@@ -1,0 +1,6 @@
+beautifulsoup4==4.15.0
+loguru==0.8.0
+pymongo==4.20.3
+python-dotenv==1.2.4
+requests==2.34.2
+websockets==17.4

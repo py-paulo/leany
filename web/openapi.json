@@ -1,0 +1,296 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "API de citações",
+    "version": "1.0.0",
+    "description": "Consulta das citações coletadas, início e acompanhamento do scraping, disponibilidade da aplicação e métricas Prometheus."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5000"
+    }
+  ],
+  "tags": [
+    {"name": "Citações", "description": "Consulta das frases coletadas."},
+    {"name": "Scraping", "description": "Disparo e acompanhamento de uma coleta."},
+    {"name": "Saúde", "description": "Disponibilidade e métricas."}
+  ],
+  "paths": {
+    "/quotes": {
+      "get": {
+        "tags": ["Citações"],
+        "summary": "Listar citações",
+        "description": "Lista as citações com paginação, filtro por autor, filtro por tag, busca textual e ordenação. Os filtros podem ser combinados.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Número da página, a partir de 1.",
+            "schema": {"type": "integer", "minimum": 1, "default": 1}
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Quantidade de itens na página. O máximo é 5.",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 5, "default": 5}
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "description": "Nome do autor. A comparação é exata e ignora maiúsculas e minúsculas.",
+            "schema": {"type": "string"},
+            "example": "Albert Einstein"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Nome da tag.",
+            "schema": {"type": "string"},
+            "example": "life"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Trecho procurado no texto da citação.",
+            "schema": {"type": "string"},
+            "example": "world"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Campo usado na ordenação.",
+            "schema": {
+              "type": "string",
+              "enum": ["text", "author", "collected_at", "updated_at"],
+              "default": "collected_at"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Direção da ordenação.",
+            "schema": {"type": "string", "enum": ["asc", "desc"], "default": "asc"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de citações.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/QuotePage"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"}
+        }
+      }
+    },
+    "/quotes/{quote_hash}": {
+      "get": {
+        "tags": ["Citações"],
+        "summary": "Consultar uma citação",
+        "parameters": [
+          {
+            "name": "quote_hash",
+            "in": "path",
+            "required": true,
+            "description": "MD5 hexadecimal do texto da citação.",
+            "schema": {"type": "string", "pattern": "^[0-9a-fA-F]{32}$"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Citação encontrada.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Quote"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/scraping": {
+      "post": {
+        "tags": ["Scraping"],
+        "summary": "Iniciar uma coleta",
+        "description": "Cria uma execução e dispara o job configurado. A resposta traz o identificador usado em GET /scraping/{execution_id}.",
+        "responses": {
+          "201": {
+            "description": "Coleta registrada e disparada.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/ScrapingAccepted"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"}
+        }
+      }
+    },
+    "/scraping/{execution_id}": {
+      "get": {
+        "tags": ["Scraping"],
+        "summary": "Consultar o status de uma coleta",
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador retornado por POST /scraping.",
+            "schema": {"type": "string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado atual da execução.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Execution"}
+              }
+            }
+          },
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Saúde"],
+        "summary": "Disponibilidade e métricas",
+        "description": "Sem o cabeçalho Accept: application/json, devolve as métricas no formato do Prometheus. Com esse cabeçalho, devolve o estado do banco em JSON.",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Use application/json para a checagem de disponibilidade.",
+            "schema": {"type": "string"},
+            "example": "application/json"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Métricas Prometheus ou aplicação disponível.",
+            "content": {
+              "text/plain": {
+                "schema": {"type": "string"},
+                "example": "application_up{storage=\"sqlite\"} 1.0\nquotes_stored 10.0\n"
+              },
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Health"}
+              }
+            }
+          },
+          "503": {
+            "description": "Banco de dados indisponível. Vale para a resposta JSON.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Author": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "url": {"type": "string"}
+        },
+        "required": ["name", "url"]
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "url": {"type": "string"}
+        },
+        "required": ["name", "url"]
+      },
+      "Quote": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string", "description": "MD5 hexadecimal do texto."},
+          "text": {"type": "string"},
+          "author": {"$ref": "#/components/schemas/Author"},
+          "tags": {"type": "array", "items": {"$ref": "#/components/schemas/Tag"}},
+          "collected_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        },
+        "required": ["id", "text", "author", "tags", "collected_at", "updated_at"]
+      },
+      "QuotePage": {
+        "type": "object",
+        "properties": {
+          "data": {"type": "array", "items": {"$ref": "#/components/schemas/Quote"}},
+          "page": {"type": "integer"},
+          "per_page": {"type": "integer"},
+          "total": {"type": "integer"}
+        },
+        "required": ["data", "page", "per_page", "total"]
+      },
+      "ScrapingAccepted": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "status": {"type": "string", "enum": ["pending"]}
+        },
+        "required": ["id", "status"]
+      },
+      "Execution": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "status": {"type": "string", "enum": ["pending", "running", "completed", "failed"]},
+          "started_at": {"type": "string", "format": "date-time", "nullable": true},
+          "finished_at": {"type": "string", "format": "date-time", "nullable": true},
+          "pages_processed": {"type": "integer"},
+          "records_found": {"type": "integer"},
+          "records_stored": {"type": "integer"},
+          "errors": {"type": "array", "items": {"type": "string"}},
+          "strategy": {"type": "string"}
+        },
+        "required": ["id", "status", "pages_processed", "records_found", "records_stored", "errors", "strategy"]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {"type": "string", "enum": ["ok"]},
+          "storage": {"type": "string", "enum": ["sqlite", "mongodb"]}
+        },
+        "required": ["status", "storage"]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {"type": "string"}
+        },
+        "required": ["error"]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Parâmetro inválido ou falha ao iniciar a coleta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Registro não encontrado.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"}
+          }
+        }
+      }
+    }
+  }
+}

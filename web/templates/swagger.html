@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>API de citações</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='swagger/swagger-ui.css') }}">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="{{ url_for('static', filename='swagger/swagger-ui-bundle.js') }}"></script>
+  <script>
+    window.onload = function () {
+      SwaggerUIBundle({
+        url: "{{ url_for('docs.openapi_spec') }}",
+        dom_id: "#swagger-ui",
+        deepLinking: true
+      });
+    };
+  </script>
+</body>
+</html>
