@@ -1,0 +1,129 @@
+# Publish gogo-auth to GHCR (paths: auth/**)
+# GitHub Flow + SemVer — https://semver.org/lang/pt-BR/
+
+name: Container publish — scraping
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - "scraping/**"
+      - ".github/workflows/build-scraping.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "scraping/**"
+      - ".github/workflows/build-scraping.yaml"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  SERVICE_CONTEXT: scraping
+  IMAGE_NAME: scraping
+
+jobs:
+  publish:
+    name: scraping
+    runs-on: ubuntu-latest
+    concurrency:
+      group: container-scraping-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read SemVer from .version
+        id: semver
+        working-directory: ${{ env.SERVICE_CONTEXT }}
+        run: echo "version=$(tr -d '[:space:]' < .version)" >> "$GITHUB_OUTPUT"
+
+      - name: Validate SemVer
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: ${{ env.SERVICE_CONTEXT }}
+        run: |
+          VERSION=$(tr -d '[:space:]' < .version)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer in .version: ${VERSION}"
+            exit 1
+          fi
+
+      - name: Resolve image tags
+        id: tags
+        env:
+          SEMVER: ${{ steps.semver.outputs.version }}
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}"
+          IMAGE_LC=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BRANCH="${{ github.head_ref }}"
+          else
+            BRANCH="${{ github.ref_name }}"
+          fi
+
+          BRANCH_TAG=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g' | sed -E 's/^-+|-+$//g' | cut -c1-128)
+          [ -n "$BRANCH_TAG" ] || BRANCH_TAG="branch"
+
+          {
+            echo "image=${IMAGE_LC}"
+            echo "branch_tag=${BRANCH_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_name }}" = "main" ]; then
+            echo "tags<<EOF" >> "$GITHUB_OUTPUT"
+            echo "${IMAGE_LC}:stable" >> "$GITHUB_OUTPUT"
+            echo "${IMAGE_LC}:${SEMVER}" >> "$GITHUB_OUTPUT"
+            echo "EOF" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=${IMAGE_LC}:${BRANCH_TAG}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.SERVICE_CONTEXT }}
+          file: ${{ env.SERVICE_CONTEXT }}/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha,scope=${{ env.IMAGE_NAME }}
+          cache-to: type=gha,mode=max,scope=${{ env.IMAGE_NAME }}
+
+      - name: Build only (fork PR)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.SERVICE_CONTEXT }}
+          file: ${{ env.SERVICE_CONTEXT }}/Dockerfile
+          push: false
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha,scope=${{ env.IMAGE_NAME }}
+          cache-to: type=gha,mode=max,scope=${{ env.IMAGE_NAME }}
+
+      - name: Publish summary
+        run: |
+          echo "### ${{ env.IMAGE_NAME }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SemVer:** \`${{ steps.semver.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Image:** \`${{ steps.tags.outputs.image }}\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "- **Tags:** \`stable\`, \`${{ steps.semver.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- **Tag:** \`${{ steps.tags.outputs.branch_tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
