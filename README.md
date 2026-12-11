@@ -1,21 +1,21 @@
 # Coleta de citações
 
-Dois programas Python leem e publicam as frases de [quotes.toscrape.com](https://quotes.toscrape.com).
+Projeto responsável por consultar e armazenar frases de [quotes.toscrape.com](https://quotes.toscrape.com). `/scraping` é um _job_ que faz o _scraping_ do site e armazena ele em um banco de dados. Já o `/web/` é uma _rest api_ que permite a execução remota do _job_ scraping, que se comunica com ela, devolvendo _status_ de execução, ao mesmo tempo que também disponibiliza os dados já coletados.
 
-O serviço em `scraping` entra no site, guarda a sessão, percorre as páginas e grava as citações. O serviço em `web` expõe esses dados numa API REST e dispara uma nova coleta.
+A função de _web scraping_ foi separada da API que disponibiliza os dados por se tratar de responsabilidades diferentes, flexibilizando o seu uso. Dessa forma a coleta pode ser executada em uma plataforma diferente da que está a API, para que tabmém possa ser agendada. Ambas também podem funcionar em conjunto e separadamente, uma não compromete o funcionamento total da outra.
 
 ```text
 POST /scraping
     |
     v
-web inicia job.py (scraping)
+web inicia scraping
     |
-    +--> WebSocket ws://127.0.0.1:8765  -->  status da execução
+    +--> WebSocket ws://<host>:8765  -->  status da execução
     |
     +--> banco compartilhado  -->  GET /quotes e GET /scraping/:id
 ```
 
-Se o WebSocket não estiver disponível, o job grava o status direto no banco. A consulta em `GET /scraping/:id` continua funcionando.
+> Se o WebSocket não estiver disponível, o job grava o status direto no banco. A consulta em `GET /scraping/:id` continua funcionando.
 
 ## O que precisa
 
@@ -84,3 +84,32 @@ GET /quotes/<hash>
 GET /health
 ```
 Cada pasta tem o próprio guia: [scraping/README.md](scraping/README.md) e [web/README.md](web/README.md).
+
+## Arquitetura
+
+A coleta e a API são processos separados que compartilham o mesmo banco. 
+
+A sequência da coleta fica em `ScrapeWorkflow.run`: autenticar, buscar a página, extrair as citações, gravar, avançar a paginação e, no fim, fazer logout. Esse é o Template Method. Cada etapa que depende do site ou da infraestrutura é uma Strategy, trocada na montagem do fluxo:
+
+| Abstração | Implementação atual | O que se substitui |
+|---|---|---|
+| `HttpClient` | `requests` | Cliente HTTP e sessão |
+| `HtmlParser` | BeautifulSoup | Leitura do HTML |
+| `LoginStrategy` | Login com CSRF em quotes.toscrape.com | Autenticação de outro site |
+| `QuoteParser` | Frase, autor e tags | Mapeamento se o HTML mudar |
+| `PaginationStrategy` | Link da próxima página | Regra de paginação |
+| `QuoteStorage` | SQLite ou MongoDB, via `STORAGE` | Onde as citações são gravadas |
+| `ScrapingJob` | Processo local na mesma máquina | Outra forma de disparo, como Lambda, EventBridge ou ECS |
+| `QuoteRepository` | SQLite ou MongoDB, via `STORAGE` | Leitura usada pela API |
+
+A API segue o MVC: o controller recebe a rota, o repositório acessa o banco e a view devolve JSON. O contrato de `ScrapingJob.start` é o mesmo para qualquer forma de disparo.
+
+## Limitações conhecidas
+
+* Não existe execução paralela a nível de código de aplicação.
+
+## Possíveis melhorias futuras
+
+* Tratamento de campos na URL da API para não ficarem vulneráveis a ataques como XSS.
+* Limite de requisições na rota POST do `/scraping/`.
+* Autenticação com _token_ para a API.
