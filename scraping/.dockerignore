@@ -1,6 +1,8 @@
-__pycache__
-*.pyc
-tests
-.env
-data
-*.md
+.git
+venv
+**/__pycache__
+**/*.pyc
+**/.env
+**/tests
+**/data
+**/*.md
