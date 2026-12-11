@@ -1,0 +1,41 @@
+name: PR check — web
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - "web/**/*.py"
+      - "web/requirements.txt"
+      - ".github/workflows/pr-checker-web.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: web/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Run tests
+        run: python -m unittest
