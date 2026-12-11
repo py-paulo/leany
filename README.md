@@ -2,7 +2,7 @@
 
 Projeto responsável por consultar e armazenar frases de [quotes.toscrape.com](https://quotes.toscrape.com). `/scraping` é um _job_ que faz o _scraping_ do site e armazena ele em um banco de dados. Já o `/web/` é uma _rest api_ que permite a execução remota do _job_ scraping, que se comunica com ela, devolvendo _status_ de execução, ao mesmo tempo que também disponibiliza os dados já coletados.
 
-A função de _web scraping_ foi separada da API que disponibiliza os dados por se tratar de responsabilidades diferentes, flexibilizando o seu uso. Dessa forma a coleta pode ser executada em uma plataforma diferente da que está a API, para que tabmém possa ser agendada. Ambas também podem funcionar em conjunto e separadamente, uma não compromete o funcionamento total da outra.
+A função de _web scraping_ foi separada da API que disponibiliza os dados por se tratar de responsabilidades diferentes, flexibilizando o seu uso. Dessa forma a coleta pode ser executada em uma plataforma diferente da que está a API, para que também possa ser agendada. Ambas podem funcionar em conjunto e separadamente, uma não compromete o funcionamento total da outra.
 
 ```text
 POST /scraping
@@ -17,19 +17,21 @@ web inicia scraping
 
 > Se o WebSocket não estiver disponível, o job grava o status direto no banco. A consulta em `GET /scraping/:id` continua funcionando.
 
+![Arquitetura](./.assets/arquitetura.png)
+
 ## O que precisa
 
 - Python 3.11 ou superior
 - Acesso à internet para o site de teste
 - MongoDB local apenas se `STORAGE=mongodb`
 
-Na raiz do repositório:
+Na raiz das pastas `./scraping`e `./web`:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Como executar
+## Como executar local
 
 1. Copie os exemplos de ambiente e preencha o login do scraping:
 
@@ -62,7 +64,28 @@ cd scraping
 python index.py
 ```
 
-Os comandos precisam ser executados de dentro de cada pasta. Os imports são locais ao diretório.
+> Os comandos precisam ser executados de dentro de cada pasta. Os imports são locais ao diretório.
+
+## Como executar com Docker
+
+1. Copie os exemplos de ambiente e preencha o login do scraping:
+
+```bash
+copy scraping/.env.example scraping/.env
+copy web/.env.example web/.env
+```
+
+2. Usando `docker compose`:
+
+```bash
+docker compose up --build -d
+```
+
+As aplicações estaram disponíveis nas URLs _default_:
+
+* [rest api](http://localhost:5000/health)
+* [prometheus](http://localhost:9090/)
+* [grafana](http://localhost:3000/)
 
 ## Testes
 
@@ -106,10 +129,11 @@ A API segue o MVC: o controller recebe a rota, o repositório acessa o banco e a
 
 ## Limitações conhecidas
 
-* Não existe execução paralela a nível de código de aplicação.
+* Não existe execução paralela ou multithreading a nível de código de aplicação.
 
 ## Possíveis melhorias futuras
 
 * Tratamento de campos na URL da API para não ficarem vulneráveis a ataques como XSS.
 * Limite de requisições na rota POST do `/scraping/`.
 * Autenticação com _token_ para a API.
+* Segregação de bancos, para um armazenar dados da execução e outro os dados coletados.
