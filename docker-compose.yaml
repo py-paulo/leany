@@ -1,0 +1,55 @@
+name: quotes
+
+services:
+  scraping:
+    build:
+      context: ./scraping
+      dockerfile: Dockerfile
+    image: quotes-scraping
+    env_file:
+      - path: scraping/.env
+        required: false
+    environment:
+      STORAGE: sqlite
+      SQLITE_PATH: /data/quotes.db
+    volumes:
+      - quotes-data:/data
+    networks:
+      - quotes
+    command: ["python", "-c", "import time; time.sleep(10**9)"]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: quotes-web
+    env_file:
+      - path: scraping/.env
+        required: false
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: "5000"
+      STORAGE: sqlite
+      SQLITE_PATH: /data/quotes.db
+      JOB_STRATEGY: local
+      PYTHON_PATH: /opt/venv/bin/python
+      PROJECT_ROOT: /opt/scraping
+      WEBSOCKET_HOST: 127.0.0.1
+      WEBSOCKET_PORT: "8765"
+    ports:
+      - "5000:5000"
+    volumes:
+      - quotes-data:/data
+    networks:
+      - quotes
+    depends_on:
+      - scraping
+    restart: unless-stopped
+
+volumes:
+  quotes-data:
+
+networks:
+  quotes:
+    driver: bridge
